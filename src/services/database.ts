@@ -157,6 +157,14 @@ WHERE uf.deleted IS NULL AND f.deleted IS NULL AND uf.isMyFlight = 1
 `;
 
 export class FlightyDatabase {
+  getOwnerId(): string {
+    const db = this.getDb();
+    try {
+      return this.getOwnerUserId(db);
+    } finally {
+      db.close();
+    }
+  }
   private dbPath: string;
   private authDbPath: string;
   private cachedOwnerId: string | null = null;

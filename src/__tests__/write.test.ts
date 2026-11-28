@@ -16,13 +16,29 @@ function captureTools(
   db: Partial<FlightyDatabase>,
   api: Partial<FlightyApi>
 ): Map<string, ToolHandler> {
+  let requestedDate = "";
+  let verificationCalls = 0;
+  const verifiedApi = {
+    ...api,
+    searchFlight: async (...args: Parameters<FlightyApi["searchFlight"]>) => {
+      requestedDate = args[2];
+      return api.searchFlight!(...args);
+    },
+    verifyFlight: api.verifyFlight ?? (async () => ({
+      verified: verificationCalls++ > 0,
+      flight: {
+        departureScheduleGateOriginal: `${requestedDate}T12:00:00.000Z`,
+        departure_timezone: "UTC",
+      },
+    })),
+  };
   const tools = new Map<string, ToolHandler>();
   const mockServer = {
     registerTool(_name: string, _schema: unknown, handler: ToolHandler) {
       tools.set(_name, handler);
     },
   } as unknown as McpServer;
-  registerWriteTools(mockServer, db as FlightyDatabase, api as FlightyApi);
+  registerWriteTools(mockServer, db as FlightyDatabase, verifiedApi as FlightyApi);
   return tools;
 }
 

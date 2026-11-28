@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-11-28
+
+### Added
+
+- Explicit `source: "server"` saved-flight reads and `flighty_sync_status` to distinguish server membership from the Mac cache, including paginated commercial/manual records and deletion markers. Offline reads remain the default.
+- Optional departure/arrival airport filters for add/follow searches.
+
+### Fixed
+
+- Decode structured flight search results instead of selecting the first UUID anywhere in a response; validate flight identity, local departure date, and route, rejecting ambiguous matches.
+- Verify add/follow/remove results on the server before claiming success. Preserve existing passenger membership when following and distinguish server verification from unverified device display.
+- Respect sync pagination's `moreData` flag, isolate cached snapshots by account, bound requests, and reject redirects/untrusted sync origins without exposing credentials in errors.
+
+### Validation
+
+- Existing unit tests plus synthetic protocol, pagination, owner-comparison, validation, and write-readback regressions.
+
 ## [1.10.1] — 2026-08-31
 
 ### Changed
