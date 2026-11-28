@@ -12,13 +12,13 @@ This server gives any MCP-compatible AI assistant (Claude, etc.) full read/write
 - **"What's my next flight?"** — returns the soonest upcoming flight first
 - **"How often is AA179 delayed?"** — historical on-time performance with percentage breakdowns
 - **"Show my flight stats for 2025"** — total flights, miles, top airlines, top routes
-- **"Add DL10 on April 20"** — adds the flight to your Flighty account, syncs to all devices within seconds
-- **"Follow UA194 on December 25"** — track someone else's flight (e.g. to pick them up), syncs to all devices
+- **"Add DL10 on April 20"** — adds the flight and verifies saved server membership
+- **"Follow UA194 on December 25"** — track someone else's flight and verify saved server membership
 - **"Remove that flight"** — deletes it from your account across all devices
 - **"Are any friends flying soon?"** — checks connected friends' upcoming flights
 - **"What version of the Flighty tool is this?"** — server info, capabilities, and version
 
-Read operations query Flighty's local SQLite database directly (fast, offline-capable). Write operations call Flighty's API so changes sync to your phone, watch, and widgets. All responses include contextual metadata (sort order, timestamp format) to help AI assistants interpret results correctly.
+Read operations use Flighty's local SQLite cache by default (fast, offline-capable). Set `source: "server"` on `flighty_list_flights` to verify the signed-in account's saved flights independently of that cache. Write operations read saved membership back from the server; this does not prove that a device has displayed the change. All responses include contextual metadata (sort order, timestamp format) to help AI assistants interpret results correctly.
 
 ## Requirements
 
@@ -74,7 +74,7 @@ Restart the client after adding the config.
 
 ## Read-Only Mode
 
-By default the server exposes 15 tools, including three that modify your Flighty account: `flighty_add_flight`, `flighty_follow_flight`, and `flighty_remove_flight`. If you only want Claude to read your flight data, you can disable the write tools so they don't appear in `tools/list` at all — the safest way to cap the blast radius.
+By default the server exposes 16 tools, including three that modify your Flighty account: `flighty_add_flight`, `flighty_follow_flight`, and `flighty_remove_flight`. If you only want Claude to read your flight data, you can disable the write tools so they don't appear in `tools/list` at all — the safest way to cap the blast radius.
 
 **Claude Desktop (`.mcpb`):** during install, check the **Read-Only Mode** box. You can toggle it later from the extension's settings.
 
@@ -114,18 +114,19 @@ You can find the right userId by querying `SELECT userId, COUNT(*) FROM UserFlig
 
 ## Tools
 
-15 tools organized into four categories (12 read + 3 write; write tools are hidden when Read-Only Mode is on).
+16 tools organized into four categories (13 read + 3 write; write tools are hidden when Read-Only Mode is on).
 
 ### Flight Management
 
 | Tool | Description |
 |------|-------------|
+| `flighty_sync_status` | Compare the signed-in account's server membership with the Mac cache |
 | `flighty_list_flights` | List your flights — upcoming (sorted soonest first), by year, or all (sorted most recent first) |
 | `flighty_current_flights` | Active travel context: flights departing within ±24 hours of now |
 | `flighty_get_flight` | Get details for a single flight by UUID or flight number (e.g., "AA179") |
 | `flighty_search_flights` | Search your flight history by airline, airports, or date range |
-| `flighty_add_flight` | Add a flight by code and date (e.g., "DL10" on "2026-04-20"). Syncs to all devices |
-| `flighty_follow_flight` | Follow a flight without being a passenger (e.g., tracking someone's flight). Syncs to all devices |
+| `flighty_add_flight` | Add a flight by code and date (e.g., "DL10" on "2026-04-20"). Verifies server membership |
+| `flighty_follow_flight` | Follow a flight without being a passenger (e.g., tracking someone's flight). Verifies server membership |
 | `flighty_remove_flight` | Remove a flight by UUID. Permanent deletion across all devices |
 
 ### Flight Intelligence
@@ -160,7 +161,19 @@ Lists your flights with smart sort order based on the filter:
 - **`upcoming_only=true`**: sorted soonest first — the first result is your next flight
 - **No filter or `year`**: sorted most recent departure first (natural browsing order)
 
+The default `source: "local"` preserves detailed offline results and
+`FLIGHTY_OWNER_USER_ID`/friend-share owner selection. Use `source: "server"` for
+core flight fields and saved membership from the signed-in server account. Server
+year filtering uses the departure airport's local date; timestamps remain UTC.
+Local-only manual records are not proof of server sync. Other detail, status,
+search, and statistics tools continue to read the Mac cache.
+
+`flighty_sync_status` reports server-only additions, server-deleted records still
+cached locally, and local-only unverified records. It refuses comparisons when
+the configured local owner differs from the signed-in server account.
+
 **Parameters:**
+- `source` (`local` or `server`, default: `local`) — detailed offline cache or signed-in server membership
 - `upcoming_only` (boolean, default: false) — only flights with future departures, sorted soonest first
 - `year` (integer, optional) — filter to a specific year
 - `limit` (integer, 1-200, default: 50)
@@ -286,11 +299,12 @@ Flights from your Flighty-connected friends. Same sort behavior as `list_flights
 
 ### flighty_add_flight
 
-Adds a flight to your Flighty account via the Flighty API. The flight syncs to all your devices (phone, watch, widgets) within seconds.
+Adds a flight to your Flighty account via the Flighty API. The tool verifies saved server membership and reports device display as unverified.
 
 **Parameters:**
 - `flight_code` (string) — e.g., "DL10", "UA194". The 2-character airline prefix is parsed automatically
-- `date` (string) — departure date in YYYY-MM-DD format
+- `date` (string) — departure airport local date in YYYY-MM-DD format
+- `departure_airport`, `arrival_airport` (optional strings) — expected IATA codes to resolve ambiguous segments
 
 **Returns:** The server-side flight UUID on success, or an error if the flight isn't found for that date.
 
@@ -298,11 +312,12 @@ Adds a flight to your Flighty account via the Flighty API. The flight syncs to a
 
 ### flighty_follow_flight
 
-Follows a flight without marking yourself as a passenger — use this to track someone else's flight (e.g., a family member's arrival). The flight is registered with Flighty's server and syncs to all devices. It will appear in `flighty_list_friend_flights` results (with `friend_name` as `null`).
+Follows a flight without marking yourself as a passenger — use this to track someone else's flight (e.g., a family member's arrival). Saved server membership is verified separately from device display. Existing passenger membership is preserved. Local friend-flight results can lag behind the server.
 
 **Parameters:**
 - `flight_code` (string) — e.g., "UA194", "DL10". The airline prefix is parsed automatically
-- `date` (string) — departure date in YYYY-MM-DD format
+- `date` (string) — departure airport local date in YYYY-MM-DD format
+- `departure_airport`, `arrival_airport` (optional strings) — expected IATA codes to resolve ambiguous segments
 
 **Returns:** The server-side flight UUID on success, or an error if the flight isn't found for that date.
 
@@ -338,7 +353,7 @@ This server opens that database in read-only mode to answer queries. Queries `UN
 - **API access** — build token from the app's `Info.plist` (identifies the app version)
 - **Sync token** — from the app's UserDefaults plist (for flight deletion)
 
-For write operations (add/remove flights), the server makes the same API calls the Flighty app itself makes. Added flights get full enrichment from Flighty's servers — gate assignments, weather, delay forecasts, codeshare data — and sync to all devices. No manual configuration is needed.
+For write operations, the server calls Flighty's private API and verifies the resulting saved membership through its paginated sync responses. Added flights get full enrichment from Flighty's servers — gate assignments, weather, delay forecasts, codeshare data — Device display is not verified. No manual configuration is needed.
 
 All tool responses include a `note` field with contextual metadata (sort order, timestamp format) to help AI assistants interpret results correctly. All timestamps are UTC.
 
@@ -374,3 +389,7 @@ src/
 ## License
 
 MIT
+
+## Tests
+
+Run `npm test` for the existing unit suite and synthetic wire-format, pagination, search-identity, cache-isolation, and write-verification regressions. Tests use no personal flight fixtures and perform no account mutations.

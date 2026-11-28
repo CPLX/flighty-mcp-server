@@ -1,6 +1,6 @@
 # flighty-mcp-server
 
-MCP server for the Flighty flight tracking app. 15 tools (12 read, 3 write) covering flights, status, stats, connections, friends, airports, airlines, and add/follow/remove via Flighty API.
+MCP server for the Flighty flight tracking app. 16 tools (13 read, 3 write) covering flights, status, stats, connections, friends, airports, airlines, and add/follow/remove via Flighty API.
 
 ## Version Numbering
 
@@ -28,7 +28,7 @@ After bumping, always rebuild the .mcpb: `scripts/build-extension.sh`
 - **Owner ID resolution is three-tier**: `FLIGHTY_OWNER_USER_ID` env var → JWT `sub` from `Flighty.sqlite` (only used if that userId actually has flights, to handle friend-share installs) → frequency fallback across `UserFlight ∪ UserManualFlight`. Never a bare heuristic when the JWT is available and valid.
 - **Build token read from Info.plist** at runtime — updates automatically when user updates Flighty.
 - **Write tools call Flighty's private API** — protobuf encoding, no library dependency.
-- **Read-only mode** — `FLIGHTY_READ_ONLY=1` (or `true` / `yes`) skips `registerWriteTools`, dropping the tool count from 15 to 12. `.mcpb` installs expose this as a Read-Only Mode checkbox via `manifest.json` `user_config.read_only` mapped to the env var.
+- **Read-only mode** — `FLIGHTY_READ_ONLY=1` (or `true` / `yes`) skips `registerWriteTools`, dropping the tool count from 16 to 13. `.mcpb` installs expose this as a Read-Only Mode checkbox via `manifest.json` `user_config.read_only` mapped to the env var.
 
 ## Git & GitHub
 
