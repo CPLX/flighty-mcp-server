@@ -74,7 +74,7 @@ Restart the client after adding the config.
 
 ## Read-Only Mode
 
-By default the server exposes 15 tools, including three that modify your Flighty account: `flighty_add_flight`, `flighty_follow_flight`, and `flighty_remove_flight`. If you only want Claude to read your flight data, you can disable the write tools so they don't appear in `tools/list` at all — the safest way to cap the blast radius.
+By default the server exposes 16 tools, including four that modify your Flighty account: `flighty_add_flight`, `flighty_follow_flight`, `flighty_remove_flight`, and `flighty_update_ticket_metadata`. If you only want Claude to read your flight data, you can disable the write tools so they don't appear in `tools/list` at all — the safest way to cap the blast radius.
 
 **Claude Desktop (`.mcpb`):** during install, check the **Read-Only Mode** box. You can toggle it later from the extension's settings.
 
@@ -114,7 +114,7 @@ You can find the right userId by querying `SELECT userId, COUNT(*) FROM UserFlig
 
 ## Tools
 
-15 tools organized into four categories (12 read + 3 write; write tools are hidden when Read-Only Mode is on).
+16 tools organized into four categories (12 read + 4 write; write tools are hidden when Read-Only Mode is on).
 
 ### Flight Management
 
@@ -126,6 +126,7 @@ You can find the right userId by querying `SELECT userId, COUNT(*) FROM UserFlig
 | `flighty_search_flights` | Search your flight history by airline, airports, or date range |
 | `flighty_add_flight` | Add a flight by code and date (e.g., "DL10" on "2026-04-20"). Syncs to all devices |
 | `flighty_follow_flight` | Follow a flight without being a passenger (e.g., tracking someone's flight). Syncs to all devices |
+| `flighty_update_ticket_metadata` | Fill a missing booking reference or seat on an existing passenger flight |
 | `flighty_remove_flight` | Remove a flight by UUID. Permanent deletion across all devices |
 
 ### Flight Intelligence
@@ -305,6 +306,19 @@ Follows a flight without marking yourself as a passenger — use this to track s
 - `date` (string) — departure date in YYYY-MM-DD format
 
 **Returns:** The server-side flight UUID on success, or an error if the flight isn't found for that date.
+
+---
+
+### flighty_update_ticket_metadata
+
+Fills a missing booking reference or seat on an existing passenger flight in the signed-in Flighty account. It does not book, select or change seats with the airline. The tool leaves conflicting values alone and refuses to write if it cannot preserve other ticket fields. It does not edit SQLite.
+
+**Parameters:**
+- `flight_id` (string) — the Flighty flight UUID from `flighty_list_flights`
+- `reservation_code` (optional string) — uppercase booking reference
+- `seat` (optional string) — uppercase seat assignment, e.g. "10A"
+
+Supply a booking reference, a seat, or both. The tool reports success only when Flighty's server returns the saved values. If it reports `write_not_confirmed`, check the ticket before retrying. Server verification does not confirm display on another device.
 
 ---
 

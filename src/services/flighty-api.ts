@@ -5,7 +5,8 @@ import {
   FLIGHTY_USER_AGENT,
   FLIGHTY_BUILD_TOKEN,
 } from "../constants.js";
-import { readFlightyAuthToken } from "./auth-token.js";
+import { readFlightyAuthToken, readJwtSubject } from "./auth-token.js";
+import { ticketSync } from "./ticket-sync.js";
 import { readFlightySyncUrl } from "./sync-token.js";
 
 // --- Protobuf encoding helpers ---
@@ -43,6 +44,7 @@ function encodeMessageField(fieldNum: number, data: Buffer): Buffer {
 
 export class FlightyApi {
   private jwt: string | null = null;
+  private ticketWriteInProgress = false;
 
   private getJwt(): string {
     if (this.jwt) return this.jwt;
@@ -79,6 +81,48 @@ export class FlightyApi {
       "user-agent": FLIGHTY_USER_AGENT,
       "x-flighty-locale": "en_US",
     };
+  }
+
+  async updateTicket(
+    id: string,
+    pnr: string | undefined,
+    seat: string | undefined,
+  ): Promise<{ status: string }> {
+    if (this.ticketWriteInProgress) throw new Error("A Flighty ticket update is already in progress.");
+    this.ticketWriteInProgress = true;
+    try {
+      const token = readFlightyAuthToken();
+      const ownerId = token && readJwtSubject(token);
+      if (!token || !ownerId) throw new Error("Flighty must be signed in to update tickets.");
+      const result = await ticketSync({
+        origin: FLIGHTY_API_BASE,
+        ownerId,
+        targets: [{ id, pnr, seat, flight: id }],
+        edit: true,
+        request: async (url, body) => {
+          if (readFlightyAuthToken() !== token) throw new Error("Flighty session changed during ticket sync.");
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { ...this.getHeaders(), Authorization: `Bearer ${token}` },
+            body,
+            redirect: "error",
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!response.ok || !response.body) throw new Error(`Flighty ticket sync failed (HTTP ${response.status}).`);
+          const parts: Uint8Array[] = [];
+          let size = 0;
+          for await (const part of response.body) {
+            size += part.length;
+            if (size > 8 * 1024 * 1024) throw new Error("Flighty ticket sync response exceeded its limit.");
+            parts.push(part);
+          }
+          return Buffer.concat(parts, size);
+        },
+      });
+      return { status: result.status };
+    } finally {
+      this.ticketWriteInProgress = false;
+    }
   }
 
   /**

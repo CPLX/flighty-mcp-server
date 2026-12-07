@@ -12,7 +12,7 @@ import { registerStatsTools } from "./tools/stats.js";
 import { registerConnectionTools } from "./tools/connections.js";
 import { registerWriteTools } from "./tools/write.js";
 
-const VERSION = "1.10.1";
+const VERSION = "1.11.0";
 
 // Accept any truthy string ("1", "true", "yes") case-insensitively.
 // Empty string / unset / "0" / "false" / "no" all mean write tools stay enabled.
@@ -79,6 +79,7 @@ server.registerTool(
           : [
               "flighty_add_flight — add a flight (syncs to all devices)",
               "flighty_follow_flight — follow a flight without being a passenger (syncs to all devices)",
+              "flighty_update_ticket_metadata — fill a missing booking reference or seat",
               "flighty_remove_flight — remove a flight (permanent, syncs to all devices)",
             ],
       },

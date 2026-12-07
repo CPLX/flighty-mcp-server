@@ -234,6 +234,42 @@ Returns the server-side flight UUID on success.`,
   );
 
   server.registerTool(
+    "flighty_update_ticket_metadata",
+    {
+      title: "Fill Flighty Ticket Details",
+      description: "Fill a missing booking reference or seat on an existing passenger flight in your signed-in Flighty account. Does not change the airline booking. Existing conflicting values are not overwritten.",
+      inputSchema: {
+        flight_id: z.string().uuid().describe("The Flighty flight UUID, from flighty_list_flights."),
+        reservation_code: z.string().regex(/^[A-Z0-9]{5,12}$/).optional(),
+        seat: z.string().regex(/^[0-9]{1,3}[A-Z]{1,2}$/).optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ flight_id, reservation_code, seat }) => {
+      if (!reservation_code && !seat) {
+        return { isError: true, content: [{ type: "text", text: "Supply a reservation code or a seat." }] };
+      }
+      try {
+        const { status } = await api.updateTicket(flight_id, reservation_code, seat);
+        const result = status === "write_not_confirmed"
+          ? { status, message: "Flighty server read-back did not confirm the change. Check the ticket before retrying." }
+          : { status };
+        return { content: [{ type: "text", text: JSON.stringify(result) }] };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: err instanceof Error ? err.message : "Flighty ticket sync failed." }],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
     "flighty_remove_flight",
     {
       title: "Remove Flight",
